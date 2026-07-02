@@ -22,8 +22,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${inter.variable} dark`}>
-      <body className="antialiased bg-zinc-950 text-zinc-100 selection:bg-indigo-500/30 selection:text-indigo-200">
+    <html lang="en" className={inter.variable}>
+      <body className="antialiased selection:bg-indigo-500/30">
         {children}
       </body>
     </html>

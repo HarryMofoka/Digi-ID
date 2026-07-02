@@ -54,12 +54,17 @@ module.exports = {
         "pulse-fast": {
           "0%, 100%": { opacity: 1 },
           "50%": { opacity: 0.3 }
+        },
+        "ai-pulse": {
+          "0%, 100%": { opacity: 0.5 },
+          "50%": { opacity: 0.85 }
         }
       },
       animation: {
         "aura-glow": "aura-pulse 3s infinite ease-in-out",
         "scanner": "scan-line 3s infinite linear",
         "pulse-fast": "pulse-fast 1s cubic-bezier(0.4, 0, 0.6, 1) infinite",
+        "ai-pulse": "ai-pulse 3s ease-in-out infinite",
       }
     },
   },
