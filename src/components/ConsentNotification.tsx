@@ -2,12 +2,19 @@
 
 import React, { useState, useEffect } from 'react';
 import { useWallet } from '../context/WalletContext';
-import { ShieldAlert, ShieldCheck, Fingerprint, X, Info, Sparkles, Check, Lock } from 'lucide-react';
+import {
+  ShieldAlert,
+  ShieldCheck,
+  Fingerprint,
+  X,
+  Sparkles,
+  Check,
+  Lock,
+} from 'lucide-react';
 
 export const ConsentNotification: React.FC = () => {
   const { requests, approveRequest, denyRequest, availableFields } = useWallet();
-  
-  // Find the first pending consent request
+
   const activeRequest = requests.find(r => r.status === 'PENDING');
 
   const [selectedFields, setSelectedFields] = useState<string[]>([]);
@@ -27,7 +34,6 @@ export const ConsentNotification: React.FC = () => {
 
     const requestedFields = activeRequest.scope.fields;
     if (applyMinimization) {
-      // Exclude fields recommended for minimization by AI Privacy Guardian
       const minimized = activeRequest.aiAnalysis.minimizedFields;
       setSelectedFields(requestedFields.filter(f => !minimized.includes(f)));
     } else {
@@ -38,9 +44,9 @@ export const ConsentNotification: React.FC = () => {
   if (!activeRequest) return null;
 
   const handleFieldToggle = (fieldId: string) => {
-    setSelectedFields(prev => 
-      prev.includes(fieldId) 
-        ? prev.filter(f => f !== fieldId) 
+    setSelectedFields(prev =>
+      prev.includes(fieldId)
+        ? prev.filter(f => f !== fieldId)
         : [...prev, fieldId]
     );
   };
@@ -51,7 +57,7 @@ export const ConsentNotification: React.FC = () => {
     setScanProgress(0);
   };
 
-  // Simulate 1.5-second biometric scan
+  // Biometric scan simulation
   useEffect(() => {
     let interval: ReturnType<typeof setInterval>;
     if (isScanning && scanState === 'SCANNING') {
@@ -60,20 +66,17 @@ export const ConsentNotification: React.FC = () => {
           if (prev >= 100) {
             clearInterval(interval);
             setScanState('SUCCESS');
-            
-            // Wait 500ms after success, then finalize approval
             setTimeout(() => {
               approveRequest(activeRequest.id, selectedFields);
               setIsScanning(false);
               setScanState('IDLE');
               setScanProgress(0);
-            }, 600000 / 1200); // Small delay to appreciate verification state
-            
+            }, 500);
             return 100;
           }
           return prev + 10;
         });
-      }, 120); // 1.2 seconds total scan time
+      }, 120);
     }
     return () => clearInterval(interval);
   }, [isScanning, scanState, activeRequest, selectedFields, approveRequest]);
@@ -85,123 +88,131 @@ export const ConsentNotification: React.FC = () => {
   const currentRisk = activeRequest.aiAnalysis;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fadeIn">
-      {/* Outer Modal Container */}
-      <div className="relative w-full max-w-lg bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
-        
-        {/* Modal Header */}
-        <div className="p-5 border-b border-zinc-800 flex items-start justify-between bg-zinc-950/50">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-sm p-4 animate-fadeIn">
+      {/* Modal */}
+      <div className="relative w-full max-w-lg bg-white rounded-[24px] border border-neutral-200/60 overflow-hidden shadow-[0_24px_80px_-12px_rgba(0,0,0,0.15)] flex flex-col max-h-[90vh]">
+        {/* Header */}
+        <div className="p-5 pb-4 border-b border-neutral-100 flex items-start justify-between">
           <div>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-red-950 text-red-400 border border-red-900 animate-pulse-fast">
-              <span className="w-1.5 h-1.5 rounded-full bg-red-400"></span>
-              Secure Connection Request
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-600 border border-amber-200/60">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+              Incoming Request
             </span>
-            <h3 className="text-xl font-bold text-white mt-2">
-              Consent Request: {activeRequest.vendor.name}
+            <h3 className="text-lg font-bold text-[#1D1D1F] mt-2.5">
+              {activeRequest.vendor.name}
             </h3>
-            <div className="flex items-center gap-2 mt-1">
-              <span className="text-xs text-zinc-400 font-mono">
-                ID: {activeRequest.id}
+            <div className="flex items-center gap-2 mt-1 flex-wrap">
+              <span className="text-[11px] text-[#C7C7CC] font-mono">
+                {activeRequest.id}
               </span>
-              <span className="text-zinc-600">•</span>
-              <span className="text-xs text-zinc-400 flex items-center gap-1">
-                Trust Score: 
-                <span className={`font-semibold ${
-                  activeRequest.vendor.trustScore >= 90 ? 'text-emerald-400' : 'text-yellow-400'
-                }`}>
+              <span className="text-neutral-200">·</span>
+              <span className="text-[11px] text-[#86868B] flex items-center gap-1">
+                Trust:
+                <span
+                  className={`font-semibold ${
+                    activeRequest.vendor.trustScore >= 90
+                      ? 'text-emerald-500'
+                      : 'text-amber-500'
+                  }`}
+                >
                   {activeRequest.vendor.trustScore}%
                 </span>
               </span>
               {activeRequest.vendor.verified && (
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] bg-emerald-950/60 text-emerald-400 border border-emerald-900/50">
-                  Verified Org
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] bg-emerald-50 text-emerald-600 border border-emerald-200/60 font-medium">
+                  Verified
                 </span>
               )}
             </div>
           </div>
-          <button 
-            onClick={handleDeny} 
-            className="text-zinc-400 hover:text-white p-1 hover:bg-zinc-800 rounded-lg transition-colors"
+          <button
+            onClick={handleDeny}
+            className="text-[#C7C7CC] hover:text-[#1D1D1F] p-1.5 hover:bg-[#F5F5F7] rounded-xl transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Modal Body (Scrollable) */}
-        <div className="p-5 overflow-y-auto space-y-5 flex-1 custom-scrollbar">
-          
-          {/* Reason & Lease Duration */}
-          <div className="p-3.5 bg-zinc-950 rounded-xl border border-zinc-800/80">
-            <h4 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1">
-              Requested Authorization Purpose
+        {/* Body */}
+        <div className="p-5 overflow-y-auto space-y-4 flex-1 custom-scrollbar">
+          {/* Purpose */}
+          <div className="p-3.5 bg-[#F5F5F7] rounded-2xl border border-neutral-200/60">
+            <h4 className="text-[11px] font-semibold text-[#86868B] uppercase tracking-wider mb-1">
+              Authorization Purpose
             </h4>
-            <p className="text-sm text-zinc-200 leading-relaxed font-sans">
+            <p className="text-[13px] text-[#1D1D1F] leading-relaxed">
               &ldquo;{activeRequest.scope.reason}&rdquo;
             </p>
-            <div className="mt-3 flex items-center gap-1.5 text-xs text-indigo-400">
+            <div className="mt-2.5 flex items-center gap-1.5 text-[12px] text-indigo-600">
               <Lock className="w-3.5 h-3.5" />
-              <span> Leased ephemeral data transit: <b>{activeRequest.scope.durationMinutes} Minutes</b></span>
+              <span>
+                Ephemeral transit: <b>{activeRequest.scope.durationMinutes} min</b>
+              </span>
             </div>
           </div>
 
-          {/* AI PRIVACY GUARDIAN (AURA SHIELD INTERFACE) */}
-          <div className="relative rounded-xl overflow-hidden border border-indigo-500/30 animate-aura-glow p-[1px] bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500">
-            <div className="bg-zinc-900/95 backdrop-blur-md rounded-[11px] p-4 space-y-3.5">
+          {/* AI PRIVACY GUARDIAN */}
+          <div className="relative rounded-[20px] overflow-hidden p-[1.5px] bg-gradient-to-r from-indigo-400 via-purple-300 to-pink-400 animate-ai-pulse">
+            <div className="bg-white rounded-[19px] p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-indigo-400" />
-                  <h4 className="font-bold text-white text-sm tracking-wide">
+                  <Sparkles className="w-4 h-4 text-indigo-500" />
+                  <h4 className="font-bold text-[#1D1D1F] text-[13px]">
                     AI Privacy Guardian
                   </h4>
                 </div>
-                <span className={`text-xs px-2.5 py-0.5 rounded-full font-mono font-semibold ${
-                  currentRisk.riskLevel === 'HIGH' ? 'bg-red-950/80 text-red-400 border border-red-900/60' :
-                  currentRisk.riskLevel === 'MEDIUM' ? 'bg-yellow-950/80 text-yellow-400 border border-yellow-900/60' :
-                  'bg-emerald-950/80 text-emerald-400 border border-emerald-900/60'
-                }`}>
-                  Risk footprint: {currentRisk.riskLevel} ({currentRisk.riskScore}/100)
+                <span
+                  className={`text-[10px] px-2.5 py-0.5 rounded-full font-mono font-semibold ${
+                    currentRisk.riskLevel === 'HIGH'
+                      ? 'bg-red-50 text-red-500 border border-red-200/60'
+                      : currentRisk.riskLevel === 'MEDIUM'
+                      ? 'bg-amber-50 text-amber-600 border border-amber-200/60'
+                      : 'bg-emerald-50 text-emerald-600 border border-emerald-200/60'
+                  }`}
+                >
+                  Risk: {currentRisk.riskLevel} ({currentRisk.riskScore}/100)
                 </span>
               </div>
 
-              {/* AI Audit Alert Warnings */}
               {currentRisk.warnings.length > 0 ? (
                 <div className="space-y-2">
-                  <div className="text-xs text-amber-400 font-semibold flex items-center gap-1.5">
+                  <div className="text-[12px] text-amber-600 font-semibold flex items-center gap-1.5">
                     <ShieldAlert className="w-4 h-4 shrink-0" />
-                    <span>Identified Data Overreach:</span>
+                    <span>Data Overreach Detected:</span>
                   </div>
-                  <ul className="space-y-1.5 pl-5 list-disc text-xs text-zinc-300">
-                    {currentRisk.warnings.map((warning, idx) => (
-                      <li key={idx} className="leading-normal">{warning}</li>
+                  <ul className="space-y-1.5 pl-5 list-disc text-[12px] text-[#6E6E73]">
+                    {currentRisk.warnings.map((warning: string, idx: number) => (
+                      <li key={idx} className="leading-normal">
+                        {warning}
+                      </li>
                     ))}
                   </ul>
                 </div>
               ) : (
-                <div className="text-xs text-emerald-400 flex items-center gap-1.5 py-1">
-                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  <span>AI Privacy Audit: No privacy violations or overreaches detected.</span>
+                <div className="text-[12px] text-emerald-600 flex items-center gap-1.5 py-1">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>No privacy violations detected.</span>
                 </div>
               )}
 
-              {/* Minimized Toggle Option */}
               {currentRisk.minimizedFields.length > 0 && (
-                <div className="pt-2 border-t border-zinc-800 flex items-center justify-between">
-                  <div className="space-y-0.5 pr-2">
-                    <span className="text-xs font-semibold text-white block">
-                      Apply AI Data Minimization
+                <div className="pt-2.5 border-t border-neutral-100 flex items-center justify-between">
+                  <div className="space-y-0.5 pr-3">
+                    <span className="text-[12px] font-semibold text-[#1D1D1F] block">
+                      Apply Data Minimization
                     </span>
-                    <span className="text-[10px] text-zinc-400 block leading-snug">
-                      Automatically mask or uncheck high-risk fields ({currentRisk.minimizedFields.length} recommended)
+                    <span className="text-[10px] text-[#86868B] block leading-snug">
+                      Auto-uncheck {currentRisk.minimizedFields.length} high-risk fields
                     </span>
                   </div>
                   <button
                     onClick={() => setApplyMinimization(!applyMinimization)}
-                    className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                      applyMinimization ? 'bg-indigo-500' : 'bg-zinc-700'
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
+                      applyMinimization ? 'bg-indigo-500' : 'bg-neutral-200'
                     }`}
                   >
                     <span
-                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                      className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow ring-0 transition duration-200 ${
                         applyMinimization ? 'translate-x-5' : 'translate-x-0'
                       }`}
                     />
@@ -211,64 +222,66 @@ export const ConsentNotification: React.FC = () => {
             </div>
           </div>
 
-          {/* Requested Data Fields Checklist */}
-          <div className="space-y-3">
+          {/* Field checklist */}
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <h4 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-                Requested Transit Fields ({selectedFields.length} of {activeRequest.scope.fields.length} selected)
+              <h4 className="text-[11px] font-semibold text-[#86868B] uppercase tracking-wider">
+                Transit Fields ({selectedFields.length}/{activeRequest.scope.fields.length})
               </h4>
-              <span className="text-[10px] text-zinc-500 font-mono italic">
-                Data masked until transmitted
+              <span className="text-[10px] text-[#C7C7CC] font-mono italic">
+                Masked until sent
               </span>
             </div>
-            
-            <div className="space-y-2">
+
+            <div className="space-y-1.5">
               {activeRequest.scope.fields.map(fieldId => {
                 const field = availableFields.find(f => f.id === fieldId);
                 if (!field) return null;
                 const isSelected = selectedFields.includes(fieldId);
-                const isRecommendedMin = currentRisk.minimizedFields.includes(fieldId);
+                const isMinimized = currentRisk.minimizedFields.includes(fieldId);
 
                 return (
-                  <div 
+                  <div
                     key={fieldId}
                     onClick={() => handleFieldToggle(fieldId)}
-                    className={`flex items-start justify-between p-3 rounded-xl border transition-all cursor-pointer ${
-                      isSelected 
-                        ? 'bg-zinc-900 border-zinc-700 hover:border-zinc-600' 
-                        : 'bg-zinc-950/40 border-zinc-900/60 opacity-60 hover:opacity-85 hover:border-zinc-800'
-                    } ${isRecommendedMin && isSelected && applyMinimization ? 'border-amber-900/50' : ''}`}
+                    className={`flex items-start justify-between p-3 rounded-2xl border transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-white border-neutral-200/80 shadow-sm hover:border-neutral-300'
+                        : 'bg-[#FAFAFA] border-neutral-100 opacity-50 hover:opacity-70'
+                    } ${isMinimized && isSelected ? 'border-amber-200/60' : ''}`}
                   >
-                    <div className="flex items-start gap-3">
+                    <div className="flex items-start gap-2.5">
                       <div className="mt-0.5">
-                        <div className={`w-4 h-4 rounded flex items-center justify-center border transition-all ${
-                          isSelected 
-                            ? 'bg-indigo-600 border-indigo-500 text-white' 
-                            : 'border-zinc-700 text-transparent'
-                        }`}>
+                        <div
+                          className={`w-4 h-4 rounded flex items-center justify-center border transition-all ${
+                            isSelected
+                              ? 'bg-[#1D1D1F] border-[#1D1D1F] text-white'
+                              : 'border-neutral-300 text-transparent'
+                          }`}
+                        >
                           <Check className="w-3 h-3 stroke-[3]" />
                         </div>
                       </div>
                       <div>
-                        <span className="text-sm font-semibold text-white block">
+                        <span className="text-[13px] font-medium text-[#1D1D1F] block">
                           {field.label}
-                          {isRecommendedMin && (
-                            <span className="ml-2 inline-flex text-[9px] px-1 rounded bg-amber-950 text-amber-400 border border-amber-900/40">
+                          {isMinimized && (
+                            <span className="ml-2 inline-flex text-[9px] px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-600 border border-amber-200/60 font-medium">
                               Excessive
                             </span>
                           )}
                         </span>
-                        <span className="text-xs text-zinc-400 block mt-0.5">
+                        <span className="text-[11px] text-[#86868B] block mt-0.5">
                           {field.description}
                         </span>
                       </div>
                     </div>
-                    
-                    <div className="text-right pl-4">
-                      <span className="text-xs font-mono bg-zinc-950 px-2 py-1 rounded text-zinc-300 block select-all">
+
+                    <div className="text-right pl-3 shrink-0">
+                      <span className="text-[11px] font-mono bg-[#F5F5F7] px-2 py-1 rounded-lg text-[#6E6E73] block border border-neutral-200/60">
                         {field.valueMasked}
                       </span>
-                      <span className="text-[9px] text-zinc-500 block mt-1 font-mono uppercase">
+                      <span className="text-[9px] text-[#C7C7CC] block mt-1 font-mono uppercase">
                         {field.category}
                       </span>
                     </div>
@@ -279,72 +292,69 @@ export const ConsentNotification: React.FC = () => {
           </div>
         </div>
 
-        {/* Modal Actions Footer */}
-        <div className="p-5 border-t border-zinc-800 bg-zinc-950/50 flex gap-3">
+        {/* Footer actions */}
+        <div className="p-5 border-t border-neutral-100 flex gap-2.5">
           <button
             onClick={handleDeny}
-            className="flex-1 py-3 px-4 rounded-xl border border-zinc-800 text-sm font-semibold text-zinc-300 hover:text-white hover:bg-zinc-900 hover:border-zinc-700 transition-all focus:outline-none"
+            className="flex-1 py-3 px-4 rounded-2xl border border-neutral-200/60 text-[13px] font-semibold text-[#86868B] hover:text-[#1D1D1F] hover:bg-[#F5F5F7] hover:border-neutral-300 transition-all"
           >
             Deny Access
           </button>
-          
+
           <button
             onClick={handleApprove}
             disabled={selectedFields.length === 0}
-            className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-sm font-semibold text-white shadow-lg hover:shadow-indigo-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all focus:outline-none flex items-center justify-center gap-2"
+            className="flex-1 py-3 px-4 rounded-2xl bg-[#1D1D1F] hover:bg-[#333336] text-[13px] font-semibold text-white shadow-md disabled:opacity-30 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 active:scale-[0.98]"
           >
             <Fingerprint className="w-4 h-4" />
             Approve via Biometrics
           </button>
         </div>
 
-        {/* STEP-UP BIOMETRICS SCANNER SIMULATION OVERLAY */}
+        {/* Biometric scanner overlay */}
         {isScanning && (
-          <div className="absolute inset-0 bg-zinc-950/95 backdrop-blur-md z-50 flex flex-col items-center justify-center p-6 animate-fadeIn">
-            <div className="relative w-48 h-48 rounded-full border border-zinc-800 flex items-center justify-center bg-zinc-900/50 shadow-2xl">
-              
-              {/* Spinning scanning light ring */}
-              <div className="absolute inset-0 rounded-full border-2 border-indigo-500/10 border-t-indigo-500 animate-spin"></div>
-              
-              {/* Scanner Grid Lines */}
-              <div className="absolute w-[80%] h-[80%] rounded-full overflow-hidden border border-zinc-800 opacity-20">
-                <div className="w-full h-1 bg-indigo-500 animate-scanner"></div>
+          <div className="absolute inset-0 bg-white/95 backdrop-blur-xl z-50 flex flex-col items-center justify-center p-6 animate-fadeIn">
+            <div className="relative w-44 h-44 rounded-full border border-neutral-200/60 flex items-center justify-center bg-[#FAFAFA] shadow-[0_8px_40px_rgba(0,0,0,0.06)]">
+              {/* Spinning ring */}
+              <div className="absolute inset-0 rounded-full border-2 border-neutral-100 border-t-indigo-500 animate-spin" />
+
+              {/* Inner scan area */}
+              <div className="absolute w-[80%] h-[80%] rounded-full overflow-hidden border border-neutral-100 opacity-30">
+                <div className="w-full h-1 bg-indigo-400 animate-scanner" />
               </div>
-              
-              {/* Scanner Icon */}
+
               {scanState === 'SCANNING' ? (
-                <Fingerprint className="w-20 h-20 text-indigo-400 animate-pulse" />
+                <Fingerprint className="w-16 h-16 text-indigo-400 animate-pulse" />
               ) : (
-                <ShieldCheck className="w-20 h-20 text-emerald-400" />
+                <ShieldCheck className="w-16 h-16 text-emerald-500" />
               )}
             </div>
 
             <div className="mt-8 text-center space-y-2 max-w-xs">
-              <h4 className="text-lg font-bold text-white">
-                {scanState === 'SCANNING' ? 'Biometric Authentication' : 'Authentication Success'}
+              <h4 className="text-lg font-bold text-[#1D1D1F]">
+                {scanState === 'SCANNING' ? 'Biometric Authentication' : 'Verified'}
               </h4>
-              <p className="text-xs text-zinc-400 leading-relaxed font-sans">
-                {scanState === 'SCANNING' 
-                  ? 'Verifying FaceID/Fingerprint step-up signature against local secure enclave secure keys...' 
-                  : 'Transit authorized. Digital keys signed and ephemeral channel established.'}
+              <p className="text-[13px] text-[#86868B] leading-relaxed">
+                {scanState === 'SCANNING'
+                  ? 'Verifying FaceID/Fingerprint against secure enclave…'
+                  : 'Authorized. Ephemeral channel established.'}
               </p>
-              
+
               {scanState === 'SCANNING' ? (
-                <div className="w-full bg-zinc-800 rounded-full h-1.5 mt-4 overflow-hidden">
-                  <div 
-                    className="bg-indigo-500 h-1.5 rounded-full transition-all duration-150" 
+                <div className="w-full bg-neutral-100 rounded-full h-1.5 mt-4 overflow-hidden">
+                  <div
+                    className="bg-indigo-500 h-1.5 rounded-full transition-all duration-150"
                     style={{ width: `${scanProgress}%` }}
-                  ></div>
+                  />
                 </div>
               ) : (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-emerald-950 text-emerald-400 text-xs font-mono mt-4 border border-emerald-900/50">
-                  <Check className="w-3.5 h-3.5" /> SECURE SIGNATURE SENT
+                <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-50 text-emerald-600 text-[12px] font-mono mt-4 border border-emerald-200/60 font-semibold">
+                  <Check className="w-3.5 h-3.5" /> SIGNATURE SENT
                 </div>
               )}
             </div>
           </div>
         )}
-
       </div>
     </div>
   );
