@@ -31,9 +31,23 @@ export interface DataField {
   id: string;
   label: string;
   category: 'PERSONAL' | 'HEALTH' | 'FINANCE' | 'EDUCATION' | 'GOVERNMENT';
+  /** Identifier of the authoritative LinkedRegistry that serves this field. */
+  registryId: string;
   sensitive: boolean;
   description: string;
   valueMasked: string; // Display-friendly, secure masked value (never the raw data)
+}
+
+export interface ActiveDataStream {
+  requestId: string;
+  vendorName: string;
+  fields: string[];
+  expiresAt: string;
+}
+
+export interface WalletActionResult {
+  ok: boolean;
+  error?: string;
 }
 
 export interface ConsentScope {

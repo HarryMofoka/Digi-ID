@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 
 export const ConsentNotification: React.FC = () => {
-  const { requests, approveRequest, denyRequest, availableFields } = useWallet();
+  const { requests, approveRequest, denyRequest, availableFields, registries } = useWallet();
 
   const activeRequest = requests.find(r => r.status === 'PENDING');
 
@@ -22,28 +22,81 @@ export const ConsentNotification: React.FC = () => {
   const [isScanning, setIsScanning] = useState<boolean>(false);
   const [scanProgress, setScanProgress] = useState<number>(0);
   const [scanState, setScanState] = useState<'IDLE' | 'SCANNING' | 'SUCCESS'>('IDLE');
+  const [approvalError, setApprovalError] = useState<string | null>(null);
 
-  // Sync selected fields when request changes or minimization toggles
+  const isFieldRegistryConnected = (fieldId: string) => {
+    const field = availableFields.find(f => f.id === fieldId);
+    if (!field) return false;
+    const registry = registries.find(r => r.id === field.registryId);
+    return !registry || registry.status === 'CONNECTED';
+  };
+
+  // Sync selected fields when request changes, minimization toggles, or registry states change
   useEffect(() => {
     if (!activeRequest) {
       setIsScanning(false);
       setScanProgress(0);
       setScanState('IDLE');
+      setApprovalError(null);
       return;
     }
 
-    const requestedFields = activeRequest.scope.fields;
+    const connectedFields = activeRequest.scope.fields.filter(fId => {
+      const field = availableFields.find(f => f.id === fId);
+      if (!field) return false;
+      const registry = registries.find(r => r.id === field.registryId);
+      return !registry || registry.status === 'CONNECTED';
+    });
+
     if (applyMinimization) {
       const minimized = activeRequest.aiAnalysis.minimizedFields;
-      setSelectedFields(requestedFields.filter(f => !minimized.includes(f)));
+      setSelectedFields(connectedFields.filter(f => !minimized.includes(f)));
     } else {
-      setSelectedFields(requestedFields);
+      setSelectedFields(connectedFields);
     }
-  }, [activeRequest, applyMinimization]);
+    setApprovalError(null);
+  }, [activeRequest, applyMinimization, availableFields, registries]);
+
+  // Biometric scan progress ticker (unconditional hook order before any early return)
+  useEffect(() => {
+    if (!isScanning || scanState !== 'SCANNING' || !activeRequest) return;
+
+    const interval = setInterval(() => {
+      setScanProgress(prev => Math.min(100, prev + 10));
+    }, 120);
+
+    return () => clearInterval(interval);
+  }, [isScanning, scanState, activeRequest]);
+
+  // Transition from SCANNING -> SUCCESS once progress hits 100
+  useEffect(() => {
+    if (isScanning && scanState === 'SCANNING' && scanProgress >= 100) {
+      setScanState('SUCCESS');
+    }
+  }, [isScanning, scanState, scanProgress]);
+
+  // Complete approval after brief verified feedback
+  useEffect(() => {
+    if (!isScanning || scanState !== 'SUCCESS' || !activeRequest) return;
+
+    const timeout = setTimeout(() => {
+      const result = approveRequest(activeRequest.id, selectedFields);
+      if (!result.ok && result.error) {
+        setApprovalError(result.error);
+      }
+      setIsScanning(false);
+      setScanState('IDLE');
+      setScanProgress(0);
+    }, 500);
+
+    return () => clearTimeout(timeout);
+  }, [isScanning, scanState, activeRequest, selectedFields, approveRequest]);
 
   if (!activeRequest) return null;
 
   const handleFieldToggle = (fieldId: string) => {
+    if (!isFieldRegistryConnected(fieldId)) return;
+    setApprovalError(null);
     setSelectedFields(prev =>
       prev.includes(fieldId)
         ? prev.filter(f => f !== fieldId)
@@ -52,40 +105,18 @@ export const ConsentNotification: React.FC = () => {
   };
 
   const handleApprove = () => {
+    setApprovalError(null);
     setIsScanning(true);
     setScanState('SCANNING');
     setScanProgress(0);
   };
-
-  // Biometric scan simulation
-  useEffect(() => {
-    let interval: ReturnType<typeof setInterval>;
-    if (isScanning && scanState === 'SCANNING') {
-      interval = setInterval(() => {
-        setScanProgress(prev => {
-          if (prev >= 100) {
-            clearInterval(interval);
-            setScanState('SUCCESS');
-            setTimeout(() => {
-              approveRequest(activeRequest.id, selectedFields);
-              setIsScanning(false);
-              setScanState('IDLE');
-              setScanProgress(0);
-            }, 500);
-            return 100;
-          }
-          return prev + 10;
-        });
-      }, 120);
-    }
-    return () => clearInterval(interval);
-  }, [isScanning, scanState, activeRequest, selectedFields, approveRequest]);
 
   const handleDeny = () => {
     denyRequest(activeRequest.id);
   };
 
   const currentRisk = activeRequest.aiAnalysis;
+  const hasDisconnectedSelected = selectedFields.some(f => !isFieldRegistryConnected(f));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-sm p-4 animate-fadeIn">
@@ -195,6 +226,21 @@ export const ConsentNotification: React.FC = () => {
                 </div>
               )}
 
+              {currentRisk.recommendations.length > 0 && (
+                <div className="pt-2.5 border-t border-neutral-100 space-y-1.5">
+                  <span className="text-[11px] font-semibold text-indigo-600 uppercase tracking-wider block">
+                    AI Recommendations
+                  </span>
+                  <ul className="space-y-1 pl-4 list-disc text-[12px] text-[#6E6E73]">
+                    {currentRisk.recommendations.map((rec: string, idx: number) => (
+                      <li key={idx} className="leading-normal">
+                        {rec}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               {currentRisk.minimizedFields.length > 0 && (
                 <div className="pt-2.5 border-t border-neutral-100 flex items-center justify-between">
                   <div className="space-y-0.5 pr-3">
@@ -237,17 +283,20 @@ export const ConsentNotification: React.FC = () => {
               {activeRequest.scope.fields.map(fieldId => {
                 const field = availableFields.find(f => f.id === fieldId);
                 if (!field) return null;
-                const isSelected = selectedFields.includes(fieldId);
+                const registryConnected = isFieldRegistryConnected(fieldId);
+                const isSelected = selectedFields.includes(fieldId) && registryConnected;
                 const isMinimized = currentRisk.minimizedFields.includes(fieldId);
 
                 return (
                   <div
                     key={fieldId}
                     onClick={() => handleFieldToggle(fieldId)}
-                    className={`flex items-start justify-between p-3 rounded-2xl border transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-white border-neutral-200/80 shadow-sm hover:border-neutral-300'
-                        : 'bg-[#FAFAFA] border-neutral-100 opacity-50 hover:opacity-70'
+                    className={`flex items-start justify-between p-3 rounded-2xl border transition-all ${
+                      !registryConnected
+                        ? 'bg-red-50/40 border-red-200/60 opacity-60 cursor-not-allowed'
+                        : isSelected
+                        ? 'bg-white border-neutral-200/80 shadow-sm hover:border-neutral-300 cursor-pointer'
+                        : 'bg-[#FAFAFA] border-neutral-100 opacity-50 hover:opacity-70 cursor-pointer'
                     } ${isMinimized && isSelected ? 'border-amber-200/60' : ''}`}
                   >
                     <div className="flex items-start gap-2.5">
@@ -265,6 +314,11 @@ export const ConsentNotification: React.FC = () => {
                       <div>
                         <span className="text-[13px] font-medium text-[#1D1D1F] block">
                           {field.label}
+                          {!registryConnected && (
+                            <span className="ml-2 inline-flex text-[9px] px-1.5 py-0.5 rounded-md bg-red-50 text-red-600 border border-red-200/60 font-medium">
+                              Registry Disconnected
+                            </span>
+                          )}
                           {isMinimized && (
                             <span className="ml-2 inline-flex text-[9px] px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-600 border border-amber-200/60 font-medium">
                               Excessive
@@ -290,6 +344,12 @@ export const ConsentNotification: React.FC = () => {
               })}
             </div>
           </div>
+
+          {approvalError && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200/60 text-[12px] text-red-600">
+              {approvalError}
+            </div>
+          )}
         </div>
 
         {/* Footer actions */}
@@ -303,7 +363,7 @@ export const ConsentNotification: React.FC = () => {
 
           <button
             onClick={handleApprove}
-            disabled={selectedFields.length === 0}
+            disabled={selectedFields.length === 0 || hasDisconnectedSelected}
             className="flex-1 py-3 px-4 rounded-2xl bg-[#1D1D1F] hover:bg-[#333336] text-[13px] font-semibold text-white shadow-md disabled:opacity-30 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 active:scale-[0.98]"
           >
             <Fingerprint className="w-4 h-4" />

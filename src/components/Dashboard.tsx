@@ -133,9 +133,9 @@ export const Dashboard: React.FC = () => {
           </div>
 
           <div className="grid sm:grid-cols-2 gap-3">
-            {activeStreams.map((stream, idx) => (
+            {activeStreams.map((stream) => (
               <div
-                key={idx}
+                key={stream.requestId}
                 className="bg-[#F5F5F7] border border-neutral-200/60 rounded-2xl p-4 space-y-3 relative overflow-hidden"
               >
                 <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-emerald-400 via-teal-400 to-indigo-400" />

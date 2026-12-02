@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Database,
   Check,
+  AlertCircle,
 } from 'lucide-react';
 
 const mockVendors: Vendor[] = [
@@ -22,7 +23,7 @@ const mockVendors: Vendor[] = [
 ];
 
 export const VendorPortal: React.FC = () => {
-  const { addConsentRequest, availableFields, activeStreams } = useWallet();
+  const { addConsentRequest, availableFields, activeStreams, registries } = useWallet();
 
   const [selectedVendorId, setSelectedVendorId] = useState<string>(mockVendors[0].id);
   const [citizenId, setCitizenId] = useState<string>('CIT-890712-4084');
@@ -36,10 +37,17 @@ export const VendorPortal: React.FC = () => {
   );
   const [duration, setDuration] = useState<number>(10);
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const activeVendor = mockVendors.find(v => v.id === selectedVendorId) || mockVendors[0];
 
+  const isFieldRegistryConnected = (registryId: string) => {
+    const registry = registries.find(r => r.id === registryId);
+    return !registry || registry.status === 'CONNECTED';
+  };
+
   const handleFieldToggle = (id: string) => {
+    setSubmitError(null);
     setSelectedFields(prev =>
       prev.includes(id) ? prev.filter(f => f !== id) : [...prev, id]
     );
@@ -81,6 +89,8 @@ export const VendorPortal: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitError(null);
+    setIsSuccess(false);
     if (selectedFields.length === 0) return;
 
     const scope: ConsentScope = {
@@ -89,7 +99,12 @@ export const VendorPortal: React.FC = () => {
       fields: selectedFields,
     };
 
-    addConsentRequest(activeVendor, scope);
+    const result = addConsentRequest(activeVendor, scope, citizenId);
+    if (!result.ok) {
+      setSubmitError(result.error ?? 'Failed to dispatch consent request.');
+      return;
+    }
+
     setIsSuccess(true);
     setTimeout(() => setIsSuccess(false), 3000);
   };
@@ -169,7 +184,10 @@ export const VendorPortal: React.FC = () => {
                 <input
                   type="text"
                   value={citizenId}
-                  onChange={e => setCitizenId(e.target.value)}
+                  onChange={e => {
+                    setCitizenId(e.target.value);
+                    setSubmitError(null);
+                  }}
                   className="bg-transparent text-[13px] text-[#1D1D1F] placeholder-[#C7C7CC] w-full outline-none"
                   placeholder="CIT-YYYYMM-XXXX"
                   required
@@ -224,12 +242,15 @@ export const VendorPortal: React.FC = () => {
             <div className="grid sm:grid-cols-2 gap-1.5 max-h-[200px] overflow-y-auto pr-1 border border-neutral-200/60 rounded-2xl p-3 bg-[#FAFAFA] custom-scrollbar">
               {availableFields.map(field => {
                 const isSelected = selectedFields.includes(field.id);
+                const registryConnected = isFieldRegistryConnected(field.registryId);
                 return (
                   <div
                     key={field.id}
                     onClick={() => handleFieldToggle(field.id)}
                     className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition-all cursor-pointer select-none text-[11px] ${
-                      isSelected
+                      !registryConnected
+                        ? 'bg-red-50/40 border-red-200/60 text-red-500 opacity-75'
+                        : isSelected
                         ? 'bg-white border-neutral-200/80 text-[#1D1D1F] shadow-sm'
                         : 'bg-transparent border-transparent text-[#86868B] hover:text-[#6E6E73]'
                     }`}
@@ -243,8 +264,15 @@ export const VendorPortal: React.FC = () => {
                     >
                       <Check className="w-2.5 h-2.5 stroke-[4]" />
                     </div>
-                    <div className="truncate">
-                      <span className="font-medium block truncate">{field.label}</span>
+                    <div className="truncate flex-1">
+                      <span className="font-medium block truncate">
+                        {field.label}
+                        {!registryConnected && (
+                          <span className="ml-1.5 text-[9px] text-red-500 font-mono">
+                            (DISCONNECTED)
+                          </span>
+                        )}
+                      </span>
                       <span className="text-[8px] text-[#C7C7CC] font-mono uppercase truncate">
                         {field.category}
                       </span>
@@ -266,6 +294,16 @@ export const VendorPortal: React.FC = () => {
           </button>
         </form>
 
+        {submitError && (
+          <div
+            role="alert"
+            className="mt-4 p-3.5 bg-red-50 text-red-700 border border-red-200/60 rounded-2xl text-[12px] flex items-center gap-2 animate-fadeIn"
+          >
+            <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+            <span>{submitError}</span>
+          </div>
+        )}
+
         {isSuccess && (
           <div className="mt-4 p-3.5 bg-emerald-50 text-emerald-700 border border-emerald-200/60 rounded-2xl text-[12px] flex items-center gap-2 animate-fadeIn">
             <ShieldCheck className="w-4 h-4 text-emerald-500" />
@@ -285,9 +323,9 @@ export const VendorPortal: React.FC = () => {
 
         {vendorStreams.length > 0 ? (
           <div className="space-y-3">
-            {vendorStreams.map((stream, idx) => (
+            {vendorStreams.map((stream) => (
               <div
-                key={idx}
+                key={stream.requestId}
                 className="bg-[#F5F5F7] border border-neutral-200/60 rounded-2xl p-4 space-y-3 relative"
               >
                 <div className="flex items-center justify-between">

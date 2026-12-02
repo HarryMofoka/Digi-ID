@@ -9,6 +9,12 @@ node_modules/
 
 # Production build
 /build
+/dist
+dist/
+coverage/
+playwright-report/
+test-results/
+__pycache__/
 
 # Environment files — never commit secrets
 .env
