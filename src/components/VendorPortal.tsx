@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useWallet } from '../context/WalletContext';
-import { Vendor, ConsentScope } from '../types/identity';
+import { ConsentScope, StreamedAttributeValue } from '../types/identity';
 import {
   Building,
   User,
@@ -15,17 +15,10 @@ import {
   AlertCircle,
 } from 'lucide-react';
 
-const mockVendors: Vendor[] = [
-  { id: 'v-primehire', name: 'PrimeHire Recruiters', category: 'EMPLOYER', trustScore: 92, verified: true },
-  { id: 'v-metrohosp', name: 'Metro General Hospital', category: 'HOSPITAL', trustScore: 98, verified: true },
-  { id: 'v-capitalbk', name: 'Capital Trust Bank', category: 'FINANCIAL', trustScore: 95, verified: true },
-  { id: 'v-securedrv', name: 'SecureDrive Insurance', category: 'OTHER', trustScore: 89, verified: false },
-];
-
 export const VendorPortal: React.FC = () => {
-  const { addConsentRequest, availableFields, activeStreams, registries } = useWallet();
+  const { addConsentRequest, availableFields, activeStreams, registries, vendors } = useWallet();
 
-  const [selectedVendorId, setSelectedVendorId] = useState<string>(mockVendors[0].id);
+  const [selectedVendorId, setSelectedVendorId] = useState<string>(vendors[0]?.id || 'v-primehire');
   const [citizenId, setCitizenId] = useState<string>('CIT-890712-4084');
   const [selectedFields, setSelectedFields] = useState<string[]>([
     'fullName',
@@ -38,8 +31,9 @@ export const VendorPortal: React.FC = () => {
   const [duration, setDuration] = useState<number>(10);
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [streamedData, setStreamedData] = useState<Record<string, StreamedAttributeValue[]>>({});
 
-  const activeVendor = mockVendors.find(v => v.id === selectedVendorId) || mockVendors[0];
+  const activeVendor = vendors.find(v => v.id === selectedVendorId) || vendors[0];
 
   const isFieldRegistryConnected = (registryId: string) => {
     const registry = registries.find(r => r.id === registryId);
@@ -87,11 +81,11 @@ export const VendorPortal: React.FC = () => {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
     setIsSuccess(false);
-    if (selectedFields.length === 0) return;
+    if (selectedFields.length === 0 || !activeVendor) return;
 
     const scope: ConsentScope = {
       reason,
@@ -99,7 +93,7 @@ export const VendorPortal: React.FC = () => {
       fields: selectedFields,
     };
 
-    const result = addConsentRequest(activeVendor, scope, citizenId);
+    const result = await addConsentRequest(activeVendor, scope, citizenId);
     if (!result.ok) {
       setSubmitError(result.error ?? 'Failed to dispatch consent request.');
       return;
@@ -109,7 +103,55 @@ export const VendorPortal: React.FC = () => {
     setTimeout(() => setIsSuccess(false), 3000);
   };
 
-  const vendorStreams = activeStreams.filter(s => s.vendorName === activeVendor.name);
+  const vendorStreams = activeStreams.filter(s => s.vendorName === activeVendor?.name);
+  const vendorStreamKey = vendorStreams
+    .map(s => `${s.requestId}:${s.streamToken || ''}`)
+    .join('|');
+
+  // Fetch ephemeral scoped attributes from server-verified stream channel
+  useEffect(() => {
+    let cancelled = false;
+
+    async function fetchActiveVendorStreams() {
+      const currentStreams = activeStreams.filter(
+        s => s.vendorName === activeVendor?.name
+      );
+      if (currentStreams.length === 0) {
+        setStreamedData({});
+        return;
+      }
+      const updates: Record<string, StreamedAttributeValue[]> = {};
+      for (const stream of currentStreams) {
+        if (!stream.streamToken) continue;
+        try {
+          const res = await fetch(
+            `/api/streams/${encodeURIComponent(stream.streamToken)}`,
+            { cache: 'no-store' }
+          );
+          if (res.ok) {
+            const payload = (await res.json()) as {
+              ok: boolean;
+              attributes?: StreamedAttributeValue[];
+            };
+            if (payload.ok && Array.isArray(payload.attributes)) {
+              updates[stream.requestId] = payload.attributes;
+            }
+          }
+        } catch {
+          // Ignore transient network errors
+        }
+      }
+      if (!cancelled) {
+        setStreamedData(updates);
+      }
+    }
+
+    void fetchActiveVendorStreams();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vendorStreamKey]);
 
   return (
     <div className="space-y-5">
@@ -130,7 +172,7 @@ export const VendorPortal: React.FC = () => {
               Requesting Organization
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {mockVendors.map(vendor => (
+              {vendors.map(vendor => (
                 <button
                   key={vendor.id}
                   type="button"
@@ -341,19 +383,30 @@ export const VendorPortal: React.FC = () => {
                 <div className="p-3 bg-white rounded-2xl border border-neutral-100 space-y-2">
                   <div className="flex items-center justify-between text-[10px] text-[#86868B] font-mono uppercase border-b border-neutral-100 pb-1.5">
                     <span>Data Field</span>
-                    <span>Masked Value</span>
+                    <span>Signed Stream Value</span>
                   </div>
-                  {stream.fields.map(fieldId => {
-                    const field = availableFields.find(f => f.id === fieldId);
-                    return (
-                      <div key={fieldId} className="flex items-center justify-between text-[12px]">
-                        <span className="text-[#6E6E73] font-medium">{field?.label}</span>
+                  {(streamedData[stream.requestId] && streamedData[stream.requestId].length > 0) ? (
+                    streamedData[stream.requestId].map(attr => (
+                      <div key={attr.fieldId} className="flex items-center justify-between text-[12px]">
+                        <span className="text-[#6E6E73] font-medium">{attr.label}</span>
                         <span className="text-indigo-600 font-mono bg-[#F5F5F7] px-2 py-0.5 rounded-lg border border-neutral-200/60 text-[11px]">
-                          {field?.valueMasked}
+                          {attr.valueMasked}
                         </span>
                       </div>
-                    );
-                  })}
+                    ))
+                  ) : (
+                    stream.fields.map(fieldId => {
+                      const field = availableFields.find(f => f.id === fieldId);
+                      return (
+                        <div key={fieldId} className="flex items-center justify-between text-[12px]">
+                          <span className="text-[#6E6E73] font-medium">{field?.label || fieldId}</span>
+                          <span className="text-[#86868B] font-mono bg-[#F5F5F7] px-2 py-0.5 rounded-lg border border-neutral-200/60 text-[11px]">
+                            Fetching signed stream…
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
 
                 <div className="flex justify-between items-center text-[10px] text-[#C7C7CC] font-mono">

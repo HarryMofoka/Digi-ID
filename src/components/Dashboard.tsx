@@ -20,7 +20,8 @@ import {
 } from 'lucide-react';
 
 export const Dashboard: React.FC = () => {
-  const { citizen, registries, logs, activeStreams, toggleRegistry } = useWallet();
+  const { citizen, registries, logs, activeStreams, toggleRegistry, revokeStream, chainVerified } =
+    useWallet();
   const [searchQuery, setSearchQuery] = useState('');
   const [logFilter, setLogFilter] = useState<string>('ALL');
   const [copiedLogId, setCopiedLogId] = useState<string | null>(null);
@@ -181,9 +182,18 @@ export const Dashboard: React.FC = () => {
                     <Lock className="w-3 h-3 text-emerald-500" />
                     Encrypted stream
                   </span>
-                  <span className="font-mono text-[9px] uppercase">
-                    REQ: {stream.requestId.substring(0, 8)}…
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[9px] uppercase">
+                      REQ: {stream.requestId.substring(0, 8)}…
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void revokeStream(stream.streamToken || stream.requestId)}
+                      className="text-[10px] font-semibold text-red-500 hover:text-red-600 px-2 py-0.5 rounded-md bg-red-50 border border-red-200/60 transition-colors"
+                    >
+                      Revoke
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
@@ -349,11 +359,16 @@ export const Dashboard: React.FC = () => {
             </div>
 
             {/* Ledger footer */}
-            <div className="mt-3 pt-3 border-t border-neutral-100 flex items-center justify-between text-[9px] text-[#C7C7CC] font-mono uppercase">
-              <span className="flex items-center gap-1">
-                <FileCheck2 className="w-3.5 h-3.5" /> Ledger chain verified
+            <div className="mt-3 pt-3 border-t border-neutral-100 flex items-center justify-between text-[9px] font-mono uppercase">
+              <span
+                className={`flex items-center gap-1 ${
+                  chainVerified ? 'text-emerald-600' : 'text-red-500'
+                }`}
+              >
+                <FileCheck2 className="w-3.5 h-3.5" />
+                {chainVerified ? 'Ledger chain verified' : 'Ledger chain integrity warning'}
               </span>
-              <span>SHA-256</span>
+              <span className="text-[#C7C7CC]">SHA-256</span>
             </div>
           </div>
         </div>

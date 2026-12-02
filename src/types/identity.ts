@@ -38,16 +38,29 @@ export interface DataField {
   valueMasked: string; // Display-friendly, secure masked value (never the raw data)
 }
 
+export interface StreamedAttributeValue {
+  fieldId: string;
+  label: string;
+  category: DataField['category'];
+  valueMasked: string;
+  registryId: string;
+  signature: string;
+  verifiedAt: string;
+}
+
 export interface ActiveDataStream {
   requestId: string;
+  vendorId?: string;
   vendorName: string;
   fields: string[];
   expiresAt: string;
+  streamToken?: string;
 }
 
 export interface WalletActionResult {
   ok: boolean;
   error?: string;
+  streamToken?: string;
 }
 
 export interface ConsentScope {
@@ -82,8 +95,18 @@ export interface SecurityLog {
   timestamp: string;
   action: SecurityAction;
   details: string;
-  hash: string; // Cryptographic hash simulating a secure audit ledger block
+  prevHash?: string;
+  hash: string; // Real SHA-256 hash chaining each audit ledger block
   ipAddress?: string;
+}
+
+export interface ConsentReceipt {
+  id: string;
+  requestId: string;
+  decision: 'APPROVED' | 'DENIED';
+  txHash: string;
+  respondedAt: string;
+  assertionType?: string;
 }
 
 export interface LinkedRegistry {

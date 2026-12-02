@@ -79,8 +79,8 @@ export const ConsentNotification: React.FC = () => {
   useEffect(() => {
     if (!isScanning || scanState !== 'SUCCESS' || !activeRequest) return;
 
-    const timeout = setTimeout(() => {
-      const result = approveRequest(activeRequest.id, selectedFields);
+    const timeout = setTimeout(async () => {
+      const result = await approveRequest(activeRequest.id, selectedFields);
       if (!result.ok && result.error) {
         setApprovalError(result.error);
       }

@@ -25,6 +25,11 @@ __pycache__/
 .env.production
 .env.staging
 
+# Local server persistence & SQLite files
+.verigate-data/
+*.db
+*.db-journal
+
 # Debug logs
 npm-debug.log*
 yarn-debug.log*
