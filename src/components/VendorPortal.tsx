@@ -15,10 +15,14 @@ import {
   AlertCircle,
 } from 'lucide-react';
 
-export const VendorPortal: React.FC = () => {
+export const VendorPortal: React.FC<{ authenticatedVendorId?: string }> = ({
+  authenticatedVendorId,
+}) => {
   const { addConsentRequest, availableFields, activeStreams, registries, vendors } = useWallet();
 
-  const [selectedVendorId, setSelectedVendorId] = useState<string>(vendors[0]?.id || 'v-primehire');
+  const [selectedVendorId, setSelectedVendorId] = useState<string>(
+    authenticatedVendorId || vendors[0]?.id || 'v-primehire'
+  );
   const [citizenId, setCitizenId] = useState<string>('CIT-890712-4084');
   const [selectedFields, setSelectedFields] = useState<string[]>([
     'fullName',
@@ -33,7 +37,16 @@ export const VendorPortal: React.FC = () => {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [streamedData, setStreamedData] = useState<Record<string, StreamedAttributeValue[]>>({});
 
-  const activeVendor = vendors.find(v => v.id === selectedVendorId) || vendors[0];
+  useEffect(() => {
+    if (authenticatedVendorId) {
+      setSelectedVendorId(authenticatedVendorId);
+    }
+  }, [authenticatedVendorId]);
+
+  const visibleVendors = authenticatedVendorId
+    ? vendors.filter(v => v.id === authenticatedVendorId)
+    : vendors;
+  const activeVendor = vendors.find(v => v.id === selectedVendorId) || visibleVendors[0] || vendors[0];
 
   const isFieldRegistryConnected = (registryId: string) => {
     const registry = registries.find(r => r.id === registryId);
@@ -166,16 +179,17 @@ export const VendorPortal: React.FC = () => {
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Vendor selector */}
+          {/* Vendor selector / authenticated organization */}
           <div>
             <label className="text-[11px] text-[#86868B] font-medium block mb-1.5">
-              Requesting Organization
+              {authenticatedVendorId ? 'Authenticated Organization' : 'Requesting Organization'}
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {vendors.map(vendor => (
+            <div className={`grid gap-2 ${visibleVendors.length === 1 ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-4'}`}>
+              {visibleVendors.map(vendor => (
                 <button
                   key={vendor.id}
                   type="button"
+                  disabled={Boolean(authenticatedVendorId)}
                   onClick={() => setSelectedVendorId(vendor.id)}
                   className={`p-3 rounded-2xl border text-left transition-all ${
                     selectedVendorId === vendor.id
@@ -183,13 +197,29 @@ export const VendorPortal: React.FC = () => {
                       : 'bg-[#F5F5F7] border-neutral-200/60 text-[#86868B] hover:border-neutral-300'
                   }`}
                 >
-                  <span className="text-[12px] font-semibold block truncate">{vendor.name}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-semibold block truncate">{vendor.name}</span>
+                    <span
+                      className={`text-[9px] px-1.5 py-0.5 rounded-md font-medium shrink-0 ${
+                        vendor.verified
+                          ? 'bg-emerald-50 text-emerald-600 border border-emerald-200/60'
+                          : 'bg-amber-50 text-amber-700 border border-amber-200/60'
+                      }`}
+                    >
+                      {vendor.verified ? `Verified · ${vendor.trustScore}%` : `Unverified · ${vendor.trustScore}%`}
+                    </span>
+                  </div>
                   <span className="text-[9px] font-mono text-[#C7C7CC] block uppercase mt-0.5">
                     {vendor.category}
                   </span>
                 </button>
               ))}
             </div>
+            {activeVendor && !activeVendor.verified && (
+              <p className="mt-2 text-[11px] text-amber-700 bg-amber-50 border border-amber-200/60 rounded-xl px-3 py-2">
+                Note: This organization is currently flagged as <strong>Unverified</strong> in the server trust registry. Citizens will see an unverified-vendor security warning on incoming requests.
+              </p>
+            )}
           </div>
 
           {/* Presets */}

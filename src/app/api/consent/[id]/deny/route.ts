@@ -1,17 +1,26 @@
 import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
+import { getActiveSession } from '@/server/auth';
 import { computeReceiptTxHash, extractClientIp } from '@/server/crypto';
 import { appendAuditLog, getStore, persistStore } from '@/server/store';
 import type { ConsentReceipt } from '@/types/identity';
 
 /**
  * POST /api/consent/[id]/deny
- * Denies a pending consent request and records an immutable SHA-256 receipt.
+ * Requires an authenticated CITIZEN session matching the consent request owner.
  */
 export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const session = await getActiveSession(req);
+  if (!session || session.role !== 'CITIZEN') {
+    return NextResponse.json(
+      { ok: false, error: 'RBAC violation: citizen authentication required to deny consent.' },
+      { status: 401 }
+    );
+  }
+
   const { id } = await context.params;
   const ip = extractClientIp(req);
   const store = getStore();
@@ -21,6 +30,13 @@ export async function POST(
     return NextResponse.json(
       { ok: false, error: 'Consent request is no longer pending.' },
       { status: 404 }
+    );
+  }
+
+  if (target.citizenId !== session.subjectId) {
+    return NextResponse.json(
+      { ok: false, error: 'RBAC violation: cannot deny another citizen’s consent request.' },
+      { status: 403 }
     );
   }
 

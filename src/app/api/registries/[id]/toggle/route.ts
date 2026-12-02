@@ -1,17 +1,25 @@
 import { NextResponse } from 'next/server';
+import { getActiveSession } from '@/server/auth';
 import { DATA_FIELD_CATALOG } from '@/server/catalog';
 import { extractClientIp } from '@/server/crypto';
 import { appendAuditLog, getStore, persistStore } from '@/server/store';
 
 /**
  * POST /api/registries/[id]/toggle
- * Toggles a linked registry connection status and revokes any active streams
- * consuming fields from that registry when disconnected.
+ * Requires an authenticated CITIZEN session to toggle linked registry routers.
  */
 export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const session = await getActiveSession(req);
+  if (!session || session.role !== 'CITIZEN') {
+    return NextResponse.json(
+      { ok: false, error: 'RBAC violation: citizen authentication required to manage registries.' },
+      { status: 401 }
+    );
+  }
+
   const { id } = await context.params;
   const ip = extractClientIp(req);
   const store = getStore();

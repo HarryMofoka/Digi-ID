@@ -40,6 +40,7 @@ interface WalletContextType {
   approveRequest: (
     requestId: string,
     minimizedFields?: string[],
+    stepUpToken?: string,
     assertionType?: string
   ) => Promise<WalletActionResult>;
   denyRequest: (requestId: string) => Promise<void>;
@@ -291,6 +292,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     async (
       requestId: string,
       approvedFields?: string[],
+      stepUpToken?: string,
       assertionType?: string
     ): Promise<WalletActionResult> => {
       const target = requestsRef.current.find(req => req.id === requestId);
@@ -320,7 +322,11 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const res = await fetch(`/api/consent/${encodeURIComponent(requestId)}/approve`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ approvedFields: finalFields, assertionType }),
+          body: JSON.stringify({
+            approvedFields: finalFields,
+            stepUpToken,
+            assertionType,
+          }),
         });
         const data = (await res.json()) as {
           ok: boolean;

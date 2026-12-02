@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getActiveSession, VENDOR_API_CREDENTIALS } from '@/server/auth';
 import { DATA_FIELD_CATALOG } from '@/server/catalog';
 import { extractClientIp, verifyStreamToken } from '@/server/crypto';
 import { fetchScopedAttributesFromRegistries } from '@/server/registries/adapters';
@@ -8,9 +9,9 @@ export const dynamic = 'force-dynamic';
 
 /**
  * GET /api/streams/[token]
- * Verifies the HMAC-signed stream token, enforces server-side expiresAt and
- * revocation status, checks connected registries, and streams signed attributes
- * directly from registry adapters without storing PII.
+ * Verifies the HMAC-signed stream token, enforces RBAC for the authorized vendor
+ * or owning citizen, checks expiresAt & revocation, and streams signed attributes
+ * from connected registry adapters.
  */
 export async function GET(
   req: Request,
@@ -25,6 +26,23 @@ export async function GET(
       { ok: false, error: 'Stream token is invalid or expired.' },
       { status: 401 }
     );
+  }
+
+  // Enforce RBAC on stream reads: must match authorized vendor or owning citizen
+  const apiKey = req.headers.get('x-vendor-api-key');
+  const expectedVendorCreds = VENDOR_API_CREDENTIALS[claims.vendorId];
+  const hasMatchingApiKey = Boolean(apiKey && expectedVendorCreds && apiKey === expectedVendorCreds.apiKey);
+
+  if (!hasMatchingApiKey) {
+    const session = await getActiveSession(req);
+    const isAuthorizedVendor = session?.role === 'VENDOR' && session.subjectId === claims.vendorId;
+    const isOwningCitizen = session?.role === 'CITIZEN' && session.subjectId === claims.citizenId;
+    if (!isAuthorizedVendor && !isOwningCitizen) {
+      return NextResponse.json(
+        { ok: false, error: 'RBAC violation: caller is not authorized for this stream lease.' },
+        { status: 403 }
+      );
+    }
   }
 
   const store = getStore();
@@ -56,7 +74,6 @@ export async function GET(
     store.registries.filter(r => r.status === 'CONNECTED').map(r => r.id)
   );
 
-  // Enforce registry status for every field in the lease
   for (const fieldId of lease.fields) {
     const fieldMeta = DATA_FIELD_CATALOG.find(f => f.id === fieldId);
     if (fieldMeta && !connectedRegistryIds.has(fieldMeta.registryId)) {
@@ -88,12 +105,20 @@ export async function GET(
 
 /**
  * DELETE /api/streams/[token]
- * Immediately revokes an active ephemeral stream lease by token or requestId.
+ * Requires an authenticated CITIZEN session matching the stream's citizenId.
  */
 export async function DELETE(
   req: Request,
   context: { params: Promise<{ token: string }> }
 ) {
+  const session = await getActiveSession(req);
+  if (!session || session.role !== 'CITIZEN') {
+    return NextResponse.json(
+      { ok: false, error: 'RBAC violation: citizen authentication required to revoke stream.' },
+      { status: 401 }
+    );
+  }
+
   const { token } = await context.params;
   const ip = extractClientIp(req);
   const store = getStore();
@@ -106,6 +131,13 @@ export async function DELETE(
     return NextResponse.json(
       { ok: false, error: 'Active stream lease not found.' },
       { status: 404 }
+    );
+  }
+
+  if (lease.citizenId !== session.subjectId) {
+    return NextResponse.json(
+      { ok: false, error: 'RBAC violation: cannot revoke another citizen’s stream.' },
+      { status: 403 }
     );
   }
 

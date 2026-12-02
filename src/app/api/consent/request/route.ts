@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { authenticateVendorRequest } from '@/server/auth';
 import { DATA_FIELD_CATALOG, KNOWN_CITIZENS } from '@/server/catalog';
 import { extractClientIp } from '@/server/crypto';
 import { evaluatePrivacyPolicy } from '@/server/policyEngine';
@@ -7,20 +8,43 @@ import type { ConsentRequest, ConsentScope, Vendor } from '@/types/identity';
 
 /**
  * POST /api/consent/request
- * Validates target citizen wallet and connected registries, runs server-side
- * privacy overreach evaluation, and creates a pending ConsentRequest.
+ * Enforces vendor authentication (VENDOR session or API key + HMAC signature),
+ * uses server-attested vendor trust metadata, validates target citizen wallet
+ * and connected registries, and creates a pending ConsentRequest.
  */
 export async function POST(req: Request) {
   try {
-    const body = (await req.json()) as {
+    const rawBody = await req.text();
+    const body = JSON.parse(rawBody) as {
       vendor?: Vendor;
       vendorId?: string;
       scope?: ConsentScope;
       citizenId?: string;
     };
 
+    const authResult = await authenticateVendorRequest(
+      req,
+      rawBody,
+      body.vendorId || body.vendor?.id
+    );
+    if (!authResult.ok) {
+      return NextResponse.json(
+        { ok: false, error: authResult.error },
+        { status: authResult.status }
+      );
+    }
+
     const store = getStore();
     const ip = extractClientIp(req);
+
+    // Always resolve vendor from server-attested store so trustScore/verified cannot be spoofed
+    const attestedVendor = store.vendors.find(v => v.id === authResult.vendorId);
+    if (!attestedVendor) {
+      return NextResponse.json(
+        { ok: false, error: 'Registered vendor profile not found.' },
+        { status: 404 }
+      );
+    }
 
     const targetId = (body.citizenId || '').trim();
     const matchedCitizen = KNOWN_CITIZENS.find(
@@ -33,15 +57,6 @@ export async function POST(req: Request) {
           error: `Target citizen wallet "${targetId || 'empty'}" does not exist in the VeriGate directory.`,
         },
         { status: 404 }
-      );
-    }
-
-    const vendor =
-      store.vendors.find(v => v.id === (body.vendorId || body.vendor?.id)) || body.vendor;
-    if (!vendor) {
-      return NextResponse.json(
-        { ok: false, error: 'Invalid or unregistered vendor.' },
-        { status: 400 }
       );
     }
 
@@ -80,14 +95,14 @@ export async function POST(req: Request) {
       );
     }
 
-    const { analysis } = await evaluatePrivacyPolicy(vendor, scope);
+    const { analysis } = await evaluatePrivacyPolicy(attestedVendor, scope);
     const id = `REQ-${Math.floor(100000 + Math.random() * 900000)}`;
     const durationMinutes = Math.min(120, Math.max(1, Number(scope.durationMinutes) || 10));
 
     const newRequest: ConsentRequest = {
       id,
       citizenId: matchedCitizen.id,
-      vendor,
+      vendor: attestedVendor,
       scope: {
         reason: scope.reason.trim(),
         durationMinutes,
@@ -104,7 +119,7 @@ export async function POST(req: Request) {
 
     const log = appendAuditLog(
       'REQUEST_RECEIVED',
-      `Data share request received for ${matchedCitizen.id} from ${vendor.name} (${vendor.category}) for ${scope.fields.length} data fields. Reason: "${newRequest.scope.reason}"`,
+      `Data share request received for ${matchedCitizen.id} from ${attestedVendor.name} (${attestedVendor.category}, auth=${authResult.authMethod}) for ${scope.fields.length} data fields. Reason: "${newRequest.scope.reason}"`,
       ip
     );
 

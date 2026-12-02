@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
+import { getActiveSession, verifyStepUpToken } from '@/server/auth';
 import { DATA_FIELD_CATALOG } from '@/server/catalog';
 import { computeReceiptTxHash, extractClientIp, signStreamToken } from '@/server/crypto';
 import { appendAuditLog, getStore, persistStore, type PersistedStreamLease } from '@/server/store';
@@ -7,13 +8,21 @@ import type { ActiveDataStream, ConsentReceipt } from '@/types/identity';
 
 /**
  * POST /api/consent/[id]/approve
- * Approves a pending consent request, creates a SHA-256 consent receipt,
- * and issues a short-lived server-signed ephemeral stream token.
+ * Requires an authenticated CITIZEN session and a server-verified WebAuthn or
+ * PIN fallback stepUpToken before issuing an ephemeral stream lease.
  */
 export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const session = await getActiveSession(req);
+  if (!session || session.role !== 'CITIZEN') {
+    return NextResponse.json(
+      { ok: false, error: 'RBAC violation: citizen authentication required to approve consent.' },
+      { status: 401 }
+    );
+  }
+
   const { id } = await context.params;
   const ip = extractClientIp(req);
   const store = getStore();
@@ -26,6 +35,13 @@ export async function POST(
     );
   }
 
+  if (target.citizenId !== session.subjectId) {
+    return NextResponse.json(
+      { ok: false, error: 'RBAC violation: cannot approve another citizen’s consent request.' },
+      { status: 403 }
+    );
+  }
+
   if (new Date(target.expiresAt).getTime() <= Date.now()) {
     target.status = 'EXPIRED';
     persistStore();
@@ -35,11 +51,28 @@ export async function POST(
     );
   }
 
-  let body: { approvedFields?: string[]; assertionType?: string } = {};
+  let body: { approvedFields?: string[]; stepUpToken?: string; assertionType?: string } = {};
   try {
-    body = (await req.json()) as { approvedFields?: string[]; assertionType?: string };
+    body = (await req.json()) as {
+      approvedFields?: string[];
+      stepUpToken?: string;
+      assertionType?: string;
+    };
   } catch {
-    // Allow empty body defaulting to requested fields
+    return NextResponse.json(
+      { ok: false, error: 'Missing step-up verification payload.' },
+      { status: 400 }
+    );
+  }
+
+  const stepUpClaims = body.stepUpToken
+    ? verifyStepUpToken(body.stepUpToken, session.subjectId)
+    : null;
+  if (!stepUpClaims) {
+    return NextResponse.json(
+      { ok: false, error: 'Biometric / Passkey step-up assertion is missing or invalid.' },
+      { status: 401 }
+    );
   }
 
   const finalFields =
@@ -106,7 +139,7 @@ export async function POST(
     decision: 'APPROVED',
     txHash,
     respondedAt,
-    assertionType: body.assertionType || 'biometric-step-up',
+    assertionType: stepUpClaims.assertionType,
   };
   store.receipts.unshift(receipt);
 
@@ -127,7 +160,7 @@ export async function POST(
 
   appendAuditLog(
     'CONSENT_GRANTED',
-    `Consent approved for ${target.vendor.name}. Authenticated via ${receipt.assertionType}. Stream authorized for ${target.scope.durationMinutes} minutes. Shared ${finalFields.length} fields. Receipt: ${txHash.slice(0, 14)}…`,
+    `Consent approved for ${target.vendor.name}. Verified via ${stepUpClaims.assertionType}. Stream authorized for ${target.scope.durationMinutes} minutes. Shared ${finalFields.length} fields. Receipt: ${txHash.slice(0, 14)}…`,
     ip
   );
   appendAuditLog(
