@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Shield, Sparkles, ArrowRight, Lock, Eye } from 'lucide-react';
+import { Shield, Sparkles, Lock } from 'lucide-react';
 
 export const ValueProps: React.FC = () => {
   return (
