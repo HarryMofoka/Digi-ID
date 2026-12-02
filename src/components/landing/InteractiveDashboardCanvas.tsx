@@ -6,22 +6,19 @@ import {
   Shield,
   Fingerprint,
   Check,
+  X,
   Building2,
   Heart,
   Landmark,
   Sparkles,
   ShieldAlert,
   Clock,
-  FileText,
-  ArrowRight,
-  Copy,
-  ExternalLink,
 } from 'lucide-react';
 
 /* ─────────────────────────────────────────────
    State machine for biometric scanner
 ───────────────────────────────────────────── */
-type ScanState = 'idle' | 'scanning' | 'approved';
+type ScanState = 'idle' | 'scanning' | 'approved' | 'denied';
 
 /* ─────────────────────────────────────────────
    Fake ledger data
@@ -78,15 +75,19 @@ export const InteractiveDashboardCanvas: React.FC = () => {
     return () => clearInterval(interval);
   }, [scanState]);
 
-  /* Auto-reset after approved */
+  /* Auto-reset after approved or denied */
   useEffect(() => {
-    if (scanState !== 'approved') return;
+    if (scanState !== 'approved' && scanState !== 'denied') return;
     const t = setTimeout(() => setScanState('idle'), 3500);
     return () => clearTimeout(t);
   }, [scanState]);
 
   const handleApprove = () => {
     if (scanState === 'idle') setScanState('scanning');
+  };
+
+  const handleDeny = () => {
+    if (scanState === 'idle') setScanState('denied');
   };
 
   return (
@@ -244,66 +245,86 @@ export const InteractiveDashboardCanvas: React.FC = () => {
 
                     {/* Action Buttons */}
                     <div className="p-5 pt-3 flex gap-2.5">
-                      <button className="flex-1 h-10 rounded-xl border border-neutral-200 text-[13px] font-semibold text-[#86868B] hover:text-[#1D1D1F] hover:border-neutral-300 active:scale-[0.97] transition-all duration-200">
-                        Deny
-                      </button>
-
-                      {/* Biometric approve button with state machine */}
-                      <AnimatePresence mode="wait">
-                        {scanState === 'idle' && (
-                          <motion.button
-                            key="approve-idle"
-                            initial={{ opacity: 0, scale: 0.95 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.95 }}
-                            transition={{ duration: 0.2 }}
-                            onClick={handleApprove}
-                            className="flex-1 h-10 rounded-xl bg-[#1D1D1F] text-white text-[13px] font-semibold flex items-center justify-center gap-2 hover:bg-[#333336] active:scale-[0.97] transition-all duration-200 shadow-sm"
+                      {scanState === 'denied' ? (
+                        <motion.div
+                          key="deny-feedback"
+                          initial={{ opacity: 0, scale: 0.95 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          className="flex-1 h-10 rounded-xl bg-red-500 flex items-center justify-center gap-2 text-white text-[13px] font-semibold"
+                        >
+                          <X className="w-4 h-4" />
+                          <span>Request Denied — Transit Blocked</span>
+                        </motion.div>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={handleDeny}
+                            disabled={scanState !== 'idle'}
+                            className="flex-1 h-10 rounded-xl border border-neutral-200 text-[13px] font-semibold text-[#86868B] hover:text-[#1D1D1F] hover:border-neutral-300 disabled:opacity-40 active:scale-[0.97] transition-all duration-200"
                           >
-                            <Fingerprint className="w-4 h-4" />
-                            Approve via Biometrics
-                          </motion.button>
-                        )}
+                            Deny
+                          </button>
 
-                        {scanState === 'scanning' && (
-                          <motion.div
-                            key="approve-scanning"
-                            initial={{ opacity: 0, scale: 0.9 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.9 }}
-                            transition={spring}
-                            className="flex-1 h-10 rounded-xl bg-[#1D1D1F] flex items-center justify-center gap-3 overflow-hidden relative"
-                          >
-                            {/* Scanning progress bar */}
-                            <div
-                              className="absolute inset-0 bg-indigo-600/30 transition-all duration-100 ease-linear"
-                              style={{ width: `${scanProgress}%` }}
-                            />
-                            <div className="relative flex items-center gap-2">
-                              <Fingerprint className="w-4 h-4 text-indigo-300 animate-pulse" />
-                              <span className="text-[12px] text-white/80 font-medium">
-                                Scanning…
-                              </span>
-                            </div>
-                          </motion.div>
-                        )}
+                          {/* Biometric approve button with state machine */}
+                          <AnimatePresence mode="wait">
+                            {scanState === 'idle' && (
+                              <motion.button
+                                key="approve-idle"
+                                type="button"
+                                initial={{ opacity: 0, scale: 0.95 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={{ opacity: 0, scale: 0.95 }}
+                                transition={{ duration: 0.2 }}
+                                onClick={handleApprove}
+                                className="flex-1 h-10 rounded-xl bg-[#1D1D1F] text-white text-[13px] font-semibold flex items-center justify-center gap-2 hover:bg-[#333336] active:scale-[0.97] transition-all duration-200 shadow-sm"
+                              >
+                                <Fingerprint className="w-4 h-4" />
+                                Approve via Biometrics
+                              </motion.button>
+                            )}
 
-                        {scanState === 'approved' && (
-                          <motion.div
-                            key="approve-success"
-                            initial={{ opacity: 0, scale: 0.9 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.9 }}
-                            transition={spring}
-                            className="flex-1 h-10 rounded-xl bg-emerald-500 flex items-center justify-center gap-2"
-                          >
-                            <Check className="w-4 h-4 text-white" />
-                            <span className="text-[13px] text-white font-semibold">
-                              Authorized
-                            </span>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
+                            {scanState === 'scanning' && (
+                              <motion.div
+                                key="approve-scanning"
+                                initial={{ opacity: 0, scale: 0.9 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={{ opacity: 0, scale: 0.9 }}
+                                transition={spring}
+                                className="flex-1 h-10 rounded-xl bg-[#1D1D1F] flex items-center justify-center gap-3 overflow-hidden relative"
+                              >
+                                {/* Scanning progress bar */}
+                                <div
+                                  className="absolute inset-0 bg-indigo-600/30 transition-all duration-100 ease-linear"
+                                  style={{ width: `${scanProgress}%` }}
+                                />
+                                <div className="relative flex items-center gap-2">
+                                  <Fingerprint className="w-4 h-4 text-indigo-300 animate-pulse" />
+                                  <span className="text-[12px] text-white/80 font-medium">
+                                    Scanning…
+                                  </span>
+                                </div>
+                              </motion.div>
+                            )}
+
+                            {scanState === 'approved' && (
+                              <motion.div
+                                key="approve-success"
+                                initial={{ opacity: 0, scale: 0.9 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={{ opacity: 0, scale: 0.9 }}
+                                transition={spring}
+                                className="flex-1 h-10 rounded-xl bg-emerald-500 flex items-center justify-center gap-2"
+                              >
+                                <Check className="w-4 h-4 text-white" />
+                                <span className="text-[13px] text-white font-semibold">
+                                  Authorized
+                                </span>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </>
+                      )}
                     </div>
                   </div>
                 </motion.div>

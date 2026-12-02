@@ -311,15 +311,22 @@ export const VendorPortal: React.FC<{ authenticatedVendorId?: string }> = ({
               Data Scopes Requested
             </label>
 
-            <div className="grid sm:grid-cols-2 gap-1.5 max-h-[200px] overflow-y-auto pr-1 border border-neutral-200/60 rounded-2xl p-3 bg-[#FAFAFA] custom-scrollbar">
+            <div
+              role="group"
+              aria-label="Data Scopes Requested"
+              className="grid sm:grid-cols-2 gap-1.5 max-h-[200px] overflow-y-auto pr-1 border border-neutral-200/60 rounded-2xl p-3 bg-[#FAFAFA] custom-scrollbar"
+            >
               {availableFields.map(field => {
                 const isSelected = selectedFields.includes(field.id);
                 const registryConnected = isFieldRegistryConnected(field.registryId);
                 return (
-                  <div
+                  <button
                     key={field.id}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={isSelected}
                     onClick={() => handleFieldToggle(field.id)}
-                    className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition-all cursor-pointer select-none text-[11px] ${
+                    className={`w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border transition-all cursor-pointer select-none text-[11px] ${
                       !registryConnected
                         ? 'bg-red-50/40 border-red-200/60 text-red-500 opacity-75'
                         : isSelected
@@ -328,7 +335,8 @@ export const VendorPortal: React.FC<{ authenticatedVendorId?: string }> = ({
                     }`}
                   >
                     <div
-                      className={`w-3.5 h-3.5 rounded flex items-center justify-center border transition-all ${
+                      aria-hidden="true"
+                      className={`w-3.5 h-3.5 rounded flex items-center justify-center border transition-all shrink-0 ${
                         isSelected
                           ? 'bg-[#1D1D1F] border-[#1D1D1F] text-white'
                           : 'border-neutral-300 text-transparent'
@@ -349,7 +357,7 @@ export const VendorPortal: React.FC<{ authenticatedVendorId?: string }> = ({
                         {field.category}
                       </span>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>

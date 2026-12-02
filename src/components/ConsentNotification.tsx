@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useWallet } from '../context/WalletContext';
 import {
   ShieldAlert,
@@ -46,6 +46,7 @@ export const ConsentNotification: React.FC = () => {
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [approvalError, setApprovalError] = useState<string | null>(null);
   const [passkeyCredentialId, setPasskeyCredentialId] = useState<string | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
 
   const isFieldRegistryConnected = useCallback(
     (fieldId: string) => {
@@ -78,6 +79,58 @@ export const ConsentNotification: React.FC = () => {
     }
     setApprovalError(null);
   }, [activeRequest, applyMinimization, isFieldRegistryConnected]);
+
+  // Modal Escape dismissal and focus trapping for WCAG 2.1 AA compliance
+  useEffect(() => {
+    if (!activeRequest) return;
+
+    const modalEl = modalRef.current;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+
+    const getFocusable = () => {
+      if (!modalEl) return [] as HTMLElement[];
+      return Array.from(
+        modalEl.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
+    };
+
+    const focusables = getFocusable();
+    if (focusables.length > 0) {
+      focusables[0].focus();
+    } else {
+      modalEl?.focus();
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        void denyRequest(activeRequest.id);
+        return;
+      }
+
+      if (e.key === 'Tab') {
+        const items = getFocusable();
+        if (items.length === 0) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      previouslyFocused?.focus?.();
+    };
+  }, [activeRequest, denyRequest]);
 
   // All React hooks must run unconditionally above this early return
   if (!activeRequest) return null;
@@ -303,7 +356,14 @@ export const ConsentNotification: React.FC = () => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-sm p-4 animate-fadeIn">
       {/* Modal */}
-      <div className="relative w-full max-w-lg bg-white rounded-[24px] border border-neutral-200/60 overflow-hidden shadow-[0_24px_80px_-12px_rgba(0,0,0,0.15)] flex flex-col max-h-[90vh]">
+      <div
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="consent-modal-title"
+        tabIndex={-1}
+        className="relative w-full max-w-lg bg-white rounded-[24px] border border-neutral-200/60 overflow-hidden shadow-[0_24px_80px_-12px_rgba(0,0,0,0.15)] flex flex-col max-h-[90vh] outline-none"
+      >
         {/* Header */}
         <div className="p-5 pb-4 border-b border-neutral-100 flex items-start justify-between">
           <div>
@@ -311,7 +371,7 @@ export const ConsentNotification: React.FC = () => {
               <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
               Incoming Request
             </span>
-            <h3 className="text-lg font-bold text-[#1D1D1F] mt-2.5">
+            <h3 id="consent-modal-title" className="text-lg font-bold text-[#1D1D1F] mt-2.5">
               {activeRequest.vendor.name}
             </h3>
             <div className="flex items-center gap-2 mt-1 flex-wrap">
@@ -343,6 +403,8 @@ export const ConsentNotification: React.FC = () => {
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Deny and close consent request"
             onClick={handleDeny}
             className="text-[#C7C7CC] hover:text-[#1D1D1F] p-1.5 hover:bg-[#F5F5F7] rounded-xl transition-colors"
           >
@@ -455,6 +517,10 @@ export const ConsentNotification: React.FC = () => {
                     </span>
                   </div>
                   <button
+                    type="button"
+                    role="switch"
+                    aria-checked={applyMinimization}
+                    aria-label="Apply Data Minimization"
                     onClick={() => setApplyMinimization(!applyMinimization)}
                     className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
                       applyMinimization ? 'bg-indigo-500' : 'bg-neutral-200'
@@ -482,7 +548,7 @@ export const ConsentNotification: React.FC = () => {
               </span>
             </div>
 
-            <div className="space-y-1.5">
+            <div role="group" aria-label="Transit Fields" className="space-y-1.5">
               {activeRequest.scope.fields.map(fieldId => {
                 const field = availableFields.find(f => f.id === fieldId);
                 if (!field) return null;
@@ -491,10 +557,14 @@ export const ConsentNotification: React.FC = () => {
                 const isMinimized = currentRisk.minimizedFields.includes(fieldId);
 
                 return (
-                  <div
+                  <button
                     key={fieldId}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={isSelected}
+                    disabled={!registryConnected}
                     onClick={() => handleFieldToggle(fieldId)}
-                    className={`flex items-start justify-between p-3 rounded-2xl border transition-all ${
+                    className={`w-full text-left flex items-start justify-between p-3 rounded-2xl border transition-all ${
                       !registryConnected
                         ? 'bg-red-50/40 border-red-200/60 opacity-60 cursor-not-allowed'
                         : isSelected
@@ -503,7 +573,7 @@ export const ConsentNotification: React.FC = () => {
                     } ${isMinimized && isSelected ? 'border-amber-200/60' : ''}`}
                   >
                     <div className="flex items-start gap-2.5">
-                      <div className="mt-0.5">
+                      <div className="mt-0.5" aria-hidden="true">
                         <div
                           className={`w-4 h-4 rounded flex items-center justify-center border transition-all ${
                             isSelected
@@ -542,7 +612,7 @@ export const ConsentNotification: React.FC = () => {
                         {field.category}
                       </span>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>

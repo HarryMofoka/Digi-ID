@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 
@@ -51,12 +52,12 @@ export const HeroHeader: React.FC = () => {
           transition={{ duration: 0.6, delay: 0.36, ease: [0.22, 1, 0.36, 1] }}
           className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4"
         >
-          <a
+          <Link
             href="/wallet"
             className="inline-flex items-center justify-center h-12 px-7 rounded-full bg-[#1D1D1F] text-white text-[15px] font-medium hover:bg-[#333336] active:scale-[0.97] transition-all duration-200 shadow-md shadow-black/5"
           >
             Create Digital&nbsp;ID
-          </a>
+          </Link>
           <a
             href="#how-it-works"
             className="inline-flex items-center gap-1 text-[15px] font-medium text-[#0066CC] hover:text-[#004499] transition-colors duration-200 group"

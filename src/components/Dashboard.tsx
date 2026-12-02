@@ -239,6 +239,10 @@ export const Dashboard: React.FC = () => {
                     </div>
 
                     <button
+                      type="button"
+                      role="switch"
+                      aria-checked={registry.status === 'CONNECTED'}
+                      aria-label={`Toggle ${registry.name}`}
                       onClick={() => toggleRegistry(registry.id)}
                       className="text-[#86868B] hover:text-[#1D1D1F] transition-colors p-0.5 shrink-0"
                     >
@@ -282,6 +286,7 @@ export const Dashboard: React.FC = () => {
               </div>
 
               <select
+                aria-label="Filter security audit events"
                 value={logFilter}
                 onChange={e => setLogFilter(e.target.value)}
                 className="bg-[#F5F5F7] text-[12px] text-[#1D1D1F] font-medium px-3 py-1.5 rounded-xl border border-neutral-200/60 outline-none cursor-pointer"
@@ -299,6 +304,7 @@ export const Dashboard: React.FC = () => {
               <Search className="w-4 h-4 text-[#C7C7CC] shrink-0" />
               <input
                 type="text"
+                aria-label="Search audit trail"
                 placeholder="Search audit trail by description or hash…"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
@@ -329,6 +335,8 @@ export const Dashboard: React.FC = () => {
                       </div>
 
                       <button
+                        type="button"
+                        aria-label={`Copy audit hash ${log.hash}`}
                         onClick={() => handleCopyHash(log.hash, log.id)}
                         className="flex items-center gap-1.5 text-[9px] font-mono text-[#86868B] hover:text-[#1D1D1F] bg-white hover:bg-[#F5F5F7] py-0.5 px-2 rounded-lg border border-neutral-200/60 transition-all self-start sm:self-auto"
                       >
